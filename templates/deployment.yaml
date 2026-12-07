@@ -60,41 +60,22 @@ spec:
         - name: configs
           mountPath: /config
           subPath: {{ $service }}
-        {{- if and (ne $service "prowlarr") (ne $service "bazarr") }}
-        - name: downloads
-          mountPath: /downloads
+        {{- $volumes := list "configs" }}
+        {{- range $config.volumeMounts }}
+        {{- if not (hasKey $.Values.global.storage .volume) }}
+        {{- fail (printf "services.%s.volumeMounts: volume %q is not defined in global.storage" $service .volume) }}
         {{- end }}
-        {{- if eq $service "sonarr" }}
-        - name: libraries
-          mountPath: /series
-          subPath: series
-        {{- end }}
-        {{- if eq $service "radarr" }}
-        - name: libraries
-          mountPath: /movies
-          subPath: movies
-        {{- end }}
-        {{- if eq $service "readarr" }}
-        - name: libraries
-          mountPath: /books
-          subPath: books
-        {{- end }}
-        {{- if eq $service "bazarr" }}
-        - name: libraries
-          mountPath: /series
-          subPath: series
-        - name: libraries
-          mountPath: /movies
-          subPath: movies
+        {{- $volumes = append $volumes .volume }}
+        - name: {{ .volume }}
+          mountPath: {{ .mountPath }}
+          {{- with .subPath }}
+          subPath: {{ . }}
+          {{- end }}
         {{- end }}
       volumes:
-      - name: configs
+      {{- range uniq $volumes }}
+      - name: {{ . }}
         persistentVolumeClaim:
-          claimName: configs
-      - name: downloads
-        persistentVolumeClaim:
-          claimName: downloads
-      - name: libraries
-        persistentVolumeClaim:
-          claimName: libraries
+          claimName: {{ . }}
+      {{- end }}
 {{- end }}

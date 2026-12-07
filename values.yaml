@@ -6,6 +6,10 @@ services:
     postgres:
       username: sonarr
       secretRef: sonarr-db-secret      
+    # volume is a key of global.storage; subPath is optional.
+    volumeMounts:
+      - { volume: downloads, mountPath: /downloads }
+      - { volume: libraries, mountPath: /tv, subPath: shows }
   radarr:
     image: lscr.io/linuxserver/radarr
     tag: 5.26.2
@@ -13,6 +17,9 @@ services:
     postgres:
       username: radarr
       secretRef: radarr-db-secret
+    volumeMounts:
+      - { volume: downloads, mountPath: /downloads }
+      - { volume: libraries, mountPath: /movies, subPath: movies }
   readarr:
     image: lscr.io/linuxserver/readarr
     tag: 0.3.22-nightly
@@ -20,6 +27,9 @@ services:
     postgres:
       username: readarr
       secretRef: readarr-db-secret
+    volumeMounts:
+      - { volume: downloads, mountPath: /downloads }
+      - { volume: libraries, mountPath: /books, subPath: books }
   prowlarr:
     image: lscr.io/linuxserver/prowlarr
     tag: 1.37.0
@@ -34,6 +44,9 @@ services:
     postgres:
       username: bazarr
       secretRef: bazarr-db-secret
+    volumeMounts:
+      - { volume: libraries, mountPath: /tv, subPath: shows }
+      - { volume: libraries, mountPath: /movies, subPath: movies }
 
 global:
   network:
