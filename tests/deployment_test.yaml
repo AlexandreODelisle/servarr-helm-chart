@@ -1,0 +1,197 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one Deployment per app
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Deployment
+
+  - it: runs Sonarr's image on its port, in the release namespace
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: media-mgmt
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app: sonarr
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: sonarr
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: lscr.io/linuxserver/sonarr:4.0.15
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - containerPort: 8989
+
+  - it: takes an app's image tag from values
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    set:
+      services.sonarr.tag: 4.0.20.3014-ls6
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: lscr.io/linuxserver/sonarr:4.0.20.3014-ls6
+
+  - it: gives every app the global requests and limits
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              memory: 512Mi
+              cpu: 100m
+            limits:
+              memory: 1Gi
+              cpu: 200m
+
+  - it: sets Sonarr's Servarr settings and the linuxserver user
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__AUTH__METHOD
+            value: External
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__AUTH__REQUIRED
+            value: DisabledForLocalAddresses
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__APP__THEME
+            value: dark
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PUID
+            value: "1030"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGID
+            value: "1000"
+
+  # The port variable and Bazarr's variables are left out: tasks 0005 and
+  # 0006 change them.
+  - it: points Sonarr at its database, with credentials from its secret
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__HOST
+            value: sonarr-db-rw.media-mgmt.svc.cluster.local
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__USER
+            valueFrom:
+              secretKeyRef:
+                name: sonarr-db-secret
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: sonarr-db-secret
+                key: password
+
+  - it: mounts Sonarr's config subPath and the volumes it lists
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: configs
+              mountPath: /config
+              subPath: sonarr
+            - name: downloads
+              mountPath: /downloads
+            - name: libraries
+              mountPath: /tv
+              subPath: shows
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: configs
+              persistentVolumeClaim:
+                claimName: configs
+            - name: downloads
+              persistentVolumeClaim:
+                claimName: downloads
+            - name: libraries
+              persistentVolumeClaim:
+                claimName: libraries
+
+  - it: declares a volume once when an app mounts it twice
+    documentSelector:
+      path: metadata.name
+      value: bazarr
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: configs
+              persistentVolumeClaim:
+                claimName: configs
+            - name: libraries
+              persistentVolumeClaim:
+                claimName: libraries
+
+  - it: mounts only its config when an app lists no volume
+    documentSelector:
+      path: metadata.name
+      value: prowlarr
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: configs
+              mountPath: /config
+              subPath: prowlarr
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: configs
+              persistentVolumeClaim:
+                claimName: configs
+
+  - it: fails on a volume that global.storage does not define
+    set:
+      services.sonarr.volumeMounts:
+        - volume: media
+          mountPath: /media
+    asserts:
+      - failedTemplate:
+          errorPattern: 'services\.sonarr\.volumeMounts: volume "media" is not defined in global\.storage'

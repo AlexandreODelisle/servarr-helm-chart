@@ -1,0 +1,78 @@
+suite: route
+templates:
+  - templates/route.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one HTTPRoute per app by default
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: HTTPRoute
+      - isAPIVersion:
+          of: gateway.networking.k8s.io/v1
+
+  - it: serves Sonarr at sonarr.<domain> through the gateway's https listener
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: media-mgmt
+      - equal:
+          path: spec.hostnames
+          value:
+            - sonarr.adelisle.com
+      - equal:
+          path: spec.parentRefs
+          value:
+            - name: cilium-gateway
+              namespace: kube-system
+              sectionName: https
+              group: gateway.networking.k8s.io
+              kind: Gateway
+      - equal:
+          path: spec.rules
+          value:
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /
+              backendRefs:
+                - name: sonarr
+                  namespace: media-mgmt
+                  port: 80
+                  weight: 1
+                  group: ""
+                  kind: Service
+
+  - it: takes the domain and the gateway from values
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    set:
+      global.network.domain: example.com
+      global.network.gateway.name: gateway
+      global.network.gateway.namespace: gateways
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - sonarr.example.com
+      - equal:
+          path: spec.parentRefs[0].name
+          value: gateway
+      - equal:
+          path: spec.parentRefs[0].namespace
+          value: gateways
+
+  # expose.type: ingress is left out: task 0007 decides what it renders.
+  - it: renders no route when expose.type is none
+    set:
+      global.network.expose.type: none
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -1,0 +1,74 @@
+suite: cnpg-cluster
+templates:
+  - templates/cnpg-cluster.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one CloudNativePG cluster per app
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Cluster
+      - isAPIVersion:
+          of: postgresql.cnpg.io/v1
+
+  - it: runs each database as 3 instances of 20Gi on openebs-hostpath
+    asserts:
+      - equal:
+          path: spec.instances
+          value: 3
+      - equal:
+          path: spec.storage
+          value:
+            storageClass: openebs-hostpath
+            size: 20Gi
+      - equal:
+          path: spec.monitoring
+          value:
+            enablePodMonitor: false
+
+  - it: creates Sonarr's databases, owned by its user, from its secret
+    documentSelector:
+      path: metadata.name
+      value: sonarr-db
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            cnpg.io/cluster: sonarr-db
+      - equal:
+          path: spec.bootstrap.initdb
+          value:
+            database: main
+            owner: sonarr
+            dataChecksums: true
+            postInitSQL:
+              - CREATE DATABASE "sonarr-log";
+              - CREATE DATABASE "sonarr-main";
+              - CREATE DATABASE "sonarr-cache";
+              - ALTER DATABASE "sonarr-main" OWNER TO sonarr;
+              - ALTER DATABASE "sonarr-log" OWNER TO sonarr;
+              - ALTER DATABASE "sonarr-cache" OWNER TO sonarr;
+            secret:
+              name: sonarr-db-secret
+
+  # services.<app>.postgres.enabled: false is left out: task 0005 fixes it.
+  - it: renders no database when global.postgres.enabled is false
+    set:
+      global.postgres.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders one app's database when only that app enables it
+    set:
+      global.postgres.enabled: false
+      services.sonarr.postgres.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: sonarr-db

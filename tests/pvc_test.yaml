@@ -1,0 +1,34 @@
+suite: pvc
+templates:
+  - templates/pvc.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one claim per volume in global.storage, in the release namespace
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: PersistentVolumeClaim
+      - equal:
+          path: metadata.namespace
+          value: media-mgmt
+
+  - it: binds the libraries claim to its volume by label
+    documentSelector:
+      path: metadata.name
+      value: libraries
+    asserts:
+      - equal:
+          path: spec
+          value:
+            storageClassName: ""
+            selector:
+              matchLabels:
+                type: libraries
+            accessModes:
+              - ReadWriteMany
+            resources:
+              requests:
+                storage: 1Ti

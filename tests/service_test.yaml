@@ -1,0 +1,33 @@
+suite: service
+templates:
+  - templates/service.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one Service per app
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Service
+
+  - it: exposes Sonarr on port 80, forwarded to its container port
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            app: sonarr
+      - equal:
+          path: spec.selector
+          value:
+            app: sonarr
+      - equal:
+          path: spec.ports
+          value:
+            - name: sonarr
+              port: 80
+              targetPort: 8989
