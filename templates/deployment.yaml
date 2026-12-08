@@ -1,4 +1,16 @@
 {{- range $service, $config := .Values.services }}
+{{- /* services.<name>.postgres.enabled, when set, wins over
+       global.postgres.enabled, false included. Keep in step with
+       templates/cnpg-cluster.yaml. */}}
+{{- $postgres := $config.postgres | default dict }}
+{{- $enabled := $.Values.global.postgres.enabled }}
+{{- if hasKey $postgres "enabled" }}
+{{- $enabled = $postgres.enabled }}
+{{- end }}
+{{- /* Bazarr reads POSTGRES_* (bazarr/app/database.py), where the Servarr apps
+       read <APP>__POSTGRES__*. Recognise it by its name or its image, so its
+       values stay the same as every other app's. */}}
+{{- $bazarr := or (contains "bazarr" $service) (contains "bazarr" $config.image) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -9,6 +21,10 @@ metadata:
     app: {{ $service }}
 spec:
   replicas: 1
+  {{- /* Stop the old pod before the new one starts: both would share the
+         app's /config subPath and its database. */}}
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: {{ $service }}
@@ -33,9 +49,34 @@ spec:
           value: DisabledForLocalAddresses
         - name: {{ upper $service }}__APP__THEME
           value: dark
+        {{- if and $enabled $bazarr }}
+        - name: POSTGRES_ENABLED
+          value: "true"
+        - name: POSTGRES_HOST
+          value: {{ $service }}-db-rw.{{ $.Release.Namespace }}.svc.cluster.local
+        - name: POSTGRES_PORT
+          value: "5432"
+        - name: POSTGRES_DATABASE
+          value: {{ $service }}-main
+        - name: POSTGRES_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ $config.postgres.secretRef }}
+              key: username
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $config.postgres.secretRef }}
+              key: password
+        {{- /* Bazarr's wiki: libpq reads a client certificate from $HOME, which
+               the linuxserver user may not be allowed to open. A path that
+               does not exist is skipped. */}}
+        - name: PGSSLCERT
+          value: /tmp/postgresql.crt
+        {{- else if $enabled }}
         - name: {{ upper $service }}__POSTGRES__HOST
           value: {{ $service }}-db-rw.{{ $.Release.Namespace }}.svc.cluster.local
-        - name: {{ upper $service }}__POSTGRES_PORT
+        - name: {{ upper $service }}__POSTGRES__PORT
           value: "5432"
         - name: {{ upper $service }}__POSTGRES__USER
           valueFrom:
@@ -47,6 +88,7 @@ spec:
             secretKeyRef:
               name: {{ $config.postgres.secretRef }}
               key: password
+        {{- end }}
         {{- range $key, $value := $.Values.global.permissions }}
         - name: {{ $key | quote }}
           value: {{ $value | quote }}

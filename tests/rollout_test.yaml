@@ -1,0 +1,13 @@
+suite: rollout
+templates:
+  - templates/deployment.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: stops each app's pod before starting its replacement
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: Recreate
