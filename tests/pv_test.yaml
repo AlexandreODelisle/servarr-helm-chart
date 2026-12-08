@@ -1,0 +1,48 @@
+suite: pv
+templates:
+  - templates/pv.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: renders one PersistentVolume per volume in global.storage
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: PersistentVolume
+
+  - it: serves the libraries volume from the NAS over NFS, and keeps it on delete
+    documentSelector:
+      path: metadata.name
+      value: libraries
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            type: libraries
+      - equal:
+          path: spec
+          value:
+            persistentVolumeReclaimPolicy: Retain
+            storageClassName: ""
+            capacity:
+              storage: 2Ti
+            accessModes:
+              - ReadWriteMany
+            mountOptions:
+              - hard
+              - nfsvers=4.0
+              - nolock
+              - rw
+            nfs:
+              server: 192.168.1.80
+              path: /volume1/kubernetes/libraries
+
+  - it: takes the NAS address from values
+    set:
+      global.nfs.IPAddress: 10.0.0.5
+    asserts:
+      - equal:
+          path: spec.nfs.server
+          value: 10.0.0.5
