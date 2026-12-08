@@ -57,9 +57,11 @@ global:
       namespace: kube-system
     domain: adelisle.com
 
+  # -- Requests and limits of every app. services.<name>.resources overrides
+  # them key by key, for example only limits.memory.
   resources:
     requests:
-      memory: "512Mi"     
+      memory: "512Mi"
       cpu: "100m"
     limits:
       memory: "1Gi"
@@ -72,7 +74,17 @@ global:
     IPAddress: 192.168.1.80
   postgres:
     enabled: true
-  storage: 
+    # -- CloudNativePG instances of each app's database. Override one app with
+    # services.<name>.postgres.instances.
+    instances: 3
+    # -- Volume size of each database instance. CNPG cannot shrink a volume,
+    # and openebs-hostpath cannot grow one: match the existing PVCs.
+    # Override one app with services.<name>.postgres.storage.
+    storage: 20Gi
+    # -- Storage class of each database instance. Override one app with
+    # services.<name>.postgres.storageClass.
+    storageClass: openebs-hostpath
+  storage:
     configs:
       storage: 500Gi
       storageClaim: 200Gi

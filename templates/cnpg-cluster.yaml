@@ -8,10 +8,10 @@ metadata:
   labels: 
     cnpg.io/cluster:  {{ $service }}-db
 spec:
-  instances: 3
+  instances: {{ $config.postgres.instances | default $.Values.global.postgres.instances }}
   storage:
-    storageClass: openebs-hostpath
-    size: 20Gi
+    storageClass: {{ $config.postgres.storageClass | default $.Values.global.postgres.storageClass }}
+    size: {{ $config.postgres.storage | default $.Values.global.postgres.storage }}
   bootstrap:
     initdb:
       database: main

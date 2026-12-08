@@ -20,13 +20,10 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: {{ $service }}
+        {{- /* services.<name>.resources overrides global.resources key by key:
+               set only what differs, for example limits.memory. */}}
         resources:
-          requests:
-            memory: {{ $.Values.global.resources.requests.memory }}
-            cpu: {{ $.Values.global.resources.requests.cpu }}
-          limits:
-            memory: {{ $.Values.global.resources.limits.memory }}
-            cpu: {{ $.Values.global.resources.limits.cpu }}
+          {{- toYaml (mergeOverwrite (deepCopy $.Values.global.resources) (deepCopy ($config.resources | default dict))) | nindent 10 }}
         image: "{{ $config.image }}:{{ $config.tag }}"
         imagePullPolicy: Always
         env:
