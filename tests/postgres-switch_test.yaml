@@ -1,0 +1,104 @@
+suite: postgres-switch
+templates:
+  - templates/cnpg-cluster.yaml
+  - templates/deployment.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: drops an app's database when that app disables it
+    template: templates/cnpg-cluster.yaml
+    set:
+      services.prowlarr.postgres.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - containsDocument:
+          kind: Cluster
+          apiVersion: postgresql.cnpg.io/v1
+          name: prowlarr-db
+        not: true
+
+  - it: drops that app's database variables, and keeps its other variables
+    template: templates/deployment.yaml
+    documentSelector:
+      path: metadata.name
+      value: prowlarr
+    set:
+      services.prowlarr.postgres.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PROWLARR__AUTH__METHOD
+              value: External
+            - name: PROWLARR__AUTH__REQUIRED
+              value: DisabledForLocalAddresses
+            - name: PROWLARR__APP__THEME
+              value: dark
+            - name: PGID
+              value: "1000"
+            - name: PUID
+              value: "1030"
+
+  - it: keeps the database variables of the apps that did not disable it
+    template: templates/deployment.yaml
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    set:
+      services.prowlarr.postgres.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__HOST
+            value: sonarr-db-rw.media-mgmt.svc.cluster.local
+
+  # The matching Cluster test is in cnpg-cluster_test.yaml (task 0004).
+  - it: gives database variables only to the app that enables it when global.postgres.enabled is false
+    template: templates/deployment.yaml
+    set:
+      global.postgres.enabled: false
+      services.sonarr.postgres.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: radarr
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RADARR__POSTGRES__HOST
+            value: radarr-db-rw.media-mgmt.svc.cluster.local
+
+  - it: still gives that app its database variables
+    template: templates/deployment.yaml
+    set:
+      global.postgres.enabled: false
+      services.sonarr.postgres.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__HOST
+            value: sonarr-db-rw.media-mgmt.svc.cluster.local
+
+  - it: names the port variable with a double underscore, as the other database variables
+    template: templates/deployment.yaml
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__PORT
+            value: "5432"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES_PORT
+            value: "5432"

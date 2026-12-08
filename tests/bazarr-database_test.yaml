@@ -1,0 +1,108 @@
+suite: bazarr-database
+templates:
+  - templates/deployment.yaml
+release:
+  name: servarr
+  namespace: media-mgmt
+tests:
+  - it: gives Bazarr the PostgreSQL variables it reads, from the same values as the other apps
+    documentSelector:
+      path: metadata.name
+      value: bazarr
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: BAZARR__AUTH__METHOD
+              value: External
+            - name: BAZARR__AUTH__REQUIRED
+              value: DisabledForLocalAddresses
+            - name: BAZARR__APP__THEME
+              value: dark
+            - name: POSTGRES_ENABLED
+              value: "true"
+            - name: POSTGRES_HOST
+              value: bazarr-db-rw.media-mgmt.svc.cluster.local
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DATABASE
+              value: bazarr-main
+            - name: POSTGRES_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: bazarr-db-secret
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bazarr-db-secret
+                  key: password
+            - name: PGSSLCERT
+              value: /tmp/postgresql.crt
+            - name: PGID
+              value: "1000"
+            - name: PUID
+              value: "1030"
+
+  - it: recognises Bazarr by its image under another name
+    documentSelector:
+      path: metadata.name
+      value: subtitles
+    set:
+      services.subtitles:
+        image: ghcr.io/hotio/bazarr
+        tag: release
+        containerPort: 6767
+        postgres:
+          username: subtitles
+          secretRef: subtitles-db-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_HOST
+            value: subtitles-db-rw.media-mgmt.svc.cluster.local
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DATABASE
+            value: subtitles-main
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SUBTITLES__POSTGRES__HOST
+            value: subtitles-db-rw.media-mgmt.svc.cluster.local
+
+  - it: keeps the Servarr variables for the other apps
+    documentSelector:
+      path: metadata.name
+      value: sonarr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SONARR__POSTGRES__HOST
+            value: sonarr-db-rw.media-mgmt.svc.cluster.local
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_HOST
+            value: sonarr-db-rw.media-mgmt.svc.cluster.local
+
+  - it: gives Bazarr no database variable when its database is off
+    documentSelector:
+      path: metadata.name
+      value: bazarr
+    set:
+      services.bazarr.postgres.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_ENABLED
+            value: "true"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_HOST
+            value: bazarr-db-rw.media-mgmt.svc.cluster.local
