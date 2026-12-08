@@ -1,0 +1,41 @@
+---
+name: CI Helm
+
+on:
+  pull_request:
+    paths:
+      - Chart.yaml
+      - values.yaml
+      - README.md
+      - README.md.gotmpl
+      - .helmignore
+      - templates/**
+      - tests/**
+      - .github/workflows/ci.yml
+  push:
+    branches: [main]
+    paths:
+      - Chart.yaml
+      - values.yaml
+      - README.md
+      - README.md.gotmpl
+      - .helmignore
+      - templates/**
+      - tests/**
+      - .github/workflows/ci.yml
+
+concurrency:
+  group: ci-helm-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  ci:
+    # helm-docs, helm lint --strict, render and helm-unittest, as the
+    # Depthmark charts run them. The chart sits at the repository root.
+    uses: Depthmark/reusable-workflows/.github/workflows/ci-helm.yml@61f1732e8db412727a89f351d2da8be03301ef13 # v1.4.0
+    with:
+      chart-dir: "."
+    permissions:
+      contents: read
